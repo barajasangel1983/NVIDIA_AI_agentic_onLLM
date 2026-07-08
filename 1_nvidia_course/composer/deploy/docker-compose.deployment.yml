@@ -1,0 +1,28 @@
+version: '2.3'
+services:
+  lab:
+    image: c-fx-25-v1-task1:v0.3.8
+    environment:
+    - JUPYTER_TOKEN
+  nginx:
+    ports:
+    - 80:80
+    depends_on:
+    - lab
+  docker_router:
+    image: c-fx-25-v1-task1-docker_router:v0.3.8
+  llm_client:
+    env_file:
+    - /dli/secrets/.env
+    image: c-fx-25-v1-task1-llm_client:v0.3.8
+  assessment:
+    environment:
+    - JUPYTER_TOKEN
+    ports:
+    - 8080:8080
+  lg_viz:
+    image: c-fx-25-v1-task1-lg_viz:v0.3.8
+  ddg-cache:
+    image: c-fx-25-v1-task1-ddg-cache:v0.3.8
+  chatbot:
+    image: c-fx-25-v1-task1-chatbot:v0.3.8

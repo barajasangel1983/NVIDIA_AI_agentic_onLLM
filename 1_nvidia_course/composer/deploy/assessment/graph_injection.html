@@ -1,0 +1,222 @@
+<div id="pyvisBadge">NVIDIA DLI</div>
+
+<style>
+  :root {
+    --nv-green: #76B900;
+    --nv-dark: #1A1A1A;
+    --nv-gray: #2D2D2D;
+    --nv-light: #E8E8E8;
+    --nv-border: #404040;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--nv-dark);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  #pyvisBadge {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 10000;
+    background: var(--nv-green);
+    color: #000;
+    font: 600 11px/1 system-ui;
+    padding: 6px 10px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+  }
+
+  #pyvisRoot {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #pyvisHeader {
+    padding: 14px 20px;
+    background: var(--nv-gray);
+    border-bottom: 2px solid var(--nv-green);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  #pyvisShell {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  #mdPane {
+    width: 380px;
+    min-width: 300px;
+    background: var(--nv-gray);
+    border-right: 1px solid var(--nv-border);
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  #mdPane h2 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--nv-green);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  #mdPreview {
+    flex: 1;
+    overflow: auto;
+    background: var(--nv-dark);
+    border: 1px solid var(--nv-border);
+    border-radius: 6px;
+    padding: 16px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--nv-light);
+  }
+
+  #mdPreview h2 {
+    color: var(--nv-green);
+    font-size: 16px;
+    margin: 0 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--nv-border);
+  }
+
+  #mdPreview strong { color: #fff; }
+  #mdPreview code {
+    background: #333;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+  }
+  #mdPreview pre {
+    background: #111;
+    padding: 12px;
+    border-radius: 4px;
+    overflow-x: auto;
+  }
+  #mdPreview pre code { background: none; padding: 0; }
+  #mdPreview hr { border: none; border-top: 1px solid var(--nv-border); margin: 16px 0; }
+  #mdPreview table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  #mdPreview th, #mdPreview td { border: 1px solid var(--nv-border); padding: 8px; text-align: left; }
+  #mdPreview th { background: var(--nv-gray); color: var(--nv-green); }
+
+  #pyvisNetwork {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+  }
+
+  #mynetwork {
+    width: 100% !important;
+    height: 100% !important;
+    border: none !important;
+  }
+
+  /* Hide original PyVis containers */
+  body > .card,
+  body > div:not(#pyvisRoot):not(#pyvisBadge) { display: none !important; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+
+<script>
+(function() {
+  document.title = "Trace Explorer | NVIDIA DLI";
+
+  function waitFor(test, cb, timeout = 5000) {
+    const t0 = Date.now();
+    (function poll() {
+      if (test()) return cb();
+      if (Date.now() - t0 > timeout) return console.error("Timeout waiting for network");
+      setTimeout(poll, 50);
+    })();
+  }
+
+  waitFor(
+    () => document.getElementById("mynetwork") && window.network && window.nodes,
+    () => {
+      const net = document.getElementById("mynetwork");
+      const parent = net.parentElement;
+
+      // Build new layout
+      const root = document.createElement("div");
+      root.id = "pyvisRoot";
+      root.innerHTML = `
+        <div id="pyvisHeader"></div>
+        <div id="pyvisShell">
+          <div id="mdPane">
+            <h2>Node Preview</h2>
+            <div id="mdPreview">Hover over a node to see details...</div>
+          </div>
+          <div id="pyvisNetwork"></div>
+        </div>
+      `;
+
+      document.body.insertBefore(root, document.body.firstChild);
+      document.getElementById("pyvisNetwork").appendChild(net);
+      if (parent && parent !== document.body) parent.style.display = "none";
+
+      // Resize after DOM move
+      setTimeout(() => {
+        network.setSize("100%", "100%");
+        network.redraw();
+        network.fit();
+      }, 100);
+
+      // Markdown renderer with fallback
+      function render(md) {
+        const el = document.getElementById("mdPreview");
+        if (!md) {
+          el.innerHTML = '<span style="color:#666">Hover over a node to see details...</span>';
+          return;
+        }
+        try {
+          if (window.marked && window.DOMPurify) {
+            el.innerHTML = DOMPurify.sanitize(marked.parse(md));
+          } else {
+            el.innerHTML = `<pre style="white-space:pre-wrap">${md.replace(/</g,'&lt;')}</pre>`;
+          }
+        } catch (e) {
+          el.textContent = md;
+        }
+      }
+
+      let pinned = null;
+
+      network.on("hoverNode", e => {
+        if (pinned) return;
+        const n = nodes.get(e.node);
+        render(n?.md || n?.title || "");
+      });
+
+      network.on("blurNode", () => { if (!pinned) render(""); });
+
+      network.on("click", e => {
+        if (e.nodes.length) {
+          pinned = e.nodes[0];
+          const n = nodes.get(pinned);
+          render(n?.md || n?.title || "");
+        } else {
+          pinned = null;
+          render("");
+        }
+      });
+
+      window.addEventListener("keydown", e => {
+        if (e.key === "Escape") { pinned = null; render(""); }
+      });
+    }
+  );
+})();
+</script>
